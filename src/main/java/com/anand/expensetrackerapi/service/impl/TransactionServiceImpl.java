@@ -9,12 +9,15 @@ import com.anand.expensetrackerapi.repository.UserRepository;
 import com.anand.expensetrackerapi.service.TransactionService;
 import jakarta.persistence.EntityNotFoundException;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.anand.expensetrackerapi.dto.FinancialSummaryResponse;
 import java.math.BigDecimal;
-import com.anand.expensetrackerapi.enums.TransactionType;
-import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 @Service
@@ -44,10 +47,62 @@ public class TransactionServiceImpl implements TransactionService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<Transaction> getUserTransactions(Long userId) {
+    public Page<Transaction> getUserTransactions(
+            Long userId,
+            LocalDate startDate,
+            LocalDate endDate,
+            int page,
+            int size,
+            String sortBy,
+            String direction
+    ) {
+        // Validate date range
+        if (startDate != null && endDate != null
+                && startDate.isAfter(endDate)) {
+            throw new IllegalArgumentException(
+                    "Start date cannot be after end date"
+            );
+        }
 
-        return transactionRepository.findByUserId(userId);
+        // Validation pagination
+        if (page < 0) {
+            throw new IllegalArgumentException(
+                    "Page size must be between 1 and 100"
+            );
+        }
+
+        // Validate sorting field
+        if (!List.of("transactionDate" , "amount", "createdAt")
+                .contains(sortBy)){
+            throw new IllegalArgumentException(
+                    "Invalid sorting field"
+            );
+        }
+
+        //Determine sorting direction
+        Sort.Direction sortDirection;
+        try {
+            sortDirection = Sort.Direction.fromString(direction);
+        } catch (IllegalArgumentException ex){
+            throw new IllegalArgumentException(
+                    "Sort direction muct be ASC pr DESC"
+            );
+        }
+
+        Pageable pageable = PageRequest.of(
+                page,
+                size,
+                Sort.by(sortDirection, sortBy)
+        );
+
+        return transactionRepository.findByUserIdAndDateRange(
+                userId,
+                startDate,
+                endDate,
+                pageable
+        );
     }
+
 
     @Override
     @Transactional(readOnly = true)
@@ -132,22 +187,50 @@ public class TransactionServiceImpl implements TransactionService {
 
 
     @Override
-    public FinancialSummaryResponse getFinancialSummary(Long userId) {
+    public FinancialSummaryResponse getFinancialSummary(
+            Long userId,
+            LocalDate startDate,
+            LocalDate endDate
+    ) {
 
+        // Validate date range
+        if (startDate != null && endDate != null
+                && startDate.isAfter(endDate)) {
+            throw new IllegalArgumentException(
+                    "Start date cannot be after end date"
+            );
+        }
+
+        // Calculate total income
         BigDecimal totalIncome =
-                transactionRepository.calculateTotalByUserAndType(
-                        userId, TransactionType.INCOME
-                );
+                transactionRepository
+                        .calculateTotalByUserAndTypeAndDateRange(
+                                userId,
+                                TransactionType.INCOME,
+                                startDate,
+                                endDate
+                        );
 
+        // Calculate total expenses
         BigDecimal totalExpenses =
-                transactionRepository.calculateTotalByUserAndType(
-                        userId, TransactionType.EXPENSE
-                );
+                transactionRepository
+                        .calculateTotalByUserAndTypeAndDateRange(
+                                userId,
+                                TransactionType.EXPENSE,
+                                startDate,
+                                endDate
+                        );
 
+        // Calculate balance
         BigDecimal balance = totalIncome.subtract(totalExpenses);
 
+        // Count transactions
         long totalTransactions =
-                transactionRepository.countByUserId(userId);
+                transactionRepository.countByUserIdAndDateRange(
+                        userId,
+                        startDate,
+                        endDate
+                );
 
         return new FinancialSummaryResponse(
                 totalIncome,
@@ -156,5 +239,8 @@ public class TransactionServiceImpl implements TransactionService {
                 totalTransactions
         );
     }
-
 }
+
+
+
+

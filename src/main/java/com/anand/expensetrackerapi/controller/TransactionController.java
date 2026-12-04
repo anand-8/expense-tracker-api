@@ -7,12 +7,17 @@ import com.anand.expensetrackerapi.entity.Transaction;
 import com.anand.expensetrackerapi.service.TransactionService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import com.anand.expensetrackerapi.dto.FinancialSummaryResponse;
 
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/transactions")
@@ -43,19 +48,64 @@ public class TransactionController {
                 .body(mapToResponse(savedTransaction));
     }
 
+
+
+
+
+
     // Get all transactions for a user
+
     @GetMapping
-    public ResponseEntity<List<TransactionResponse>> getUserTransactions(
-            @RequestParam Long userId) {
+    public ResponseEntity<Map<String, Object>> getUserTransactions(
+            @RequestParam Long userId,
+
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            LocalDate startDate,
+
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            LocalDate endDate,
+
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "transactionDate") String sortBy,
+            @RequestParam(defaultValue = "DESC") String direction
+    ) {
+
+        Page<Transaction> transactionPage =
+                transactionService.getUserTransactions(
+                        userId,
+                        startDate,
+                        endDate,
+                        page,
+                        size,
+                        sortBy,
+                        direction
+                );
 
         List<TransactionResponse> response =
-                transactionService.getUserTransactions(userId)
+                transactionPage.getContent()
                         .stream()
                         .map(this::mapToResponse)
                         .toList();
 
-        return ResponseEntity.ok(response);
+        Map<String, Object> result = new LinkedHashMap<>();
+
+        result.put("transactions", response);
+        result.put("currentPage", transactionPage.getNumber());
+        result.put("pageSize", transactionPage.getSize());
+        result.put("totalElements", transactionPage.getTotalElements());
+        result.put("totalPages", transactionPage.getTotalPages());
+        result.put("lastPage", transactionPage.isLast());
+
+        return ResponseEntity.ok(result);
     }
+
+
+
+
+
 
     // Get transaction by ID
     @GetMapping("/{id}")
@@ -68,6 +118,10 @@ public class TransactionController {
 
         return ResponseEntity.ok(mapToResponse(transaction));
     }
+
+
+
+
 
     // Update transaction
     @PutMapping("/{id}")
@@ -90,6 +144,9 @@ public class TransactionController {
         return ResponseEntity.ok(mapToResponse(result));
     }
 
+
+
+
     // Delete transaction
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteTransaction(
@@ -101,15 +158,33 @@ public class TransactionController {
         return ResponseEntity.noContent().build();
     }
 
+
+
+
     //Get Financial Summary
+
     @GetMapping("/summary")
     public ResponseEntity<FinancialSummaryResponse> getFinancialSummary(
-            @RequestParam Long userId
-    ){
+            @RequestParam Long userId,
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            LocalDate startDate,
+
+            @RequestParam(required = false)
+            @DateTimeFormat(iso = DateTimeFormat.ISO.DATE)
+            LocalDate endDate
+    ) {
         FinancialSummaryResponse summary =
-                transactionService.getFinancialSummary(userId);
+                transactionService.getFinancialSummary(
+                        userId,
+                        startDate,
+                        endDate
+                );
+
         return ResponseEntity.ok(summary);
     }
+
+
 
     // Convert Entity into Response DTO
     private TransactionResponse mapToResponse(Transaction transaction) {
